@@ -7,6 +7,7 @@ from uuid import UUID
 import httpx
 from agent_sdk import AgentSDKError, AsyncAgentClient
 from agent_sdk.automation import USER_SESSION
+from agent_sdk.user_sessions import NoAccessError
 from fastapi import APIRouter, HTTPException, Request, Security
 from starlette.background import BackgroundTask
 from starlette.responses import Response, StreamingResponse
@@ -77,6 +78,11 @@ async def _proxy(
         raise HTTPException(status_code=404, detail="agent not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=401, detail="user session is required") from exc
+    except NoAccessError as exc:
+        # The person's sign-in issued them no session for the agent.
+        raise HTTPException(
+            status_code=403, detail="agent is not available to this person"
+        ) from exc
 
     try:
         # Every proxied response streams back unread, but only genuinely

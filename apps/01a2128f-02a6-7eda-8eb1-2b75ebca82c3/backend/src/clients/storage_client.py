@@ -253,7 +253,9 @@ class _CloudStorageBackend:
             container=self._bucket, blob=object_key
         )
         try:
-            blob_client.delete_blob()
+            # Restoring an overwritten blob leaves an active snapshot, and
+            # Azure refuses to delete a blob without its snapshots.
+            blob_client.delete_blob(delete_snapshots="include")
         except ResourceNotFoundError as err:
             # Missing blobs are an idempotent no-op; a missing container must surface.
             if _is_azure_container_not_found(err):

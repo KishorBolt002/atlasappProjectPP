@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from agent_sdk import AsyncAgentClient
 
-from src.clients.user_sessions import session_for_agent
+from src.clients.user_sessions import headers_for_agent
 
 from .config import MountedAgent, load_mounted_agents
 
@@ -106,7 +106,5 @@ class AgentRegistry:
         runtime_id = self._runtime_ids.get(agent.id, agent.id)
         return AsyncAgentClient(
             base_url=str(agent.base_url),
-            default_headers={
-                ATLAS_USER_SESSION_HEADER: session_for_agent(user_session, runtime_id)
-            },
+            default_headers=headers_for_agent(user_session, runtime_id),
         )

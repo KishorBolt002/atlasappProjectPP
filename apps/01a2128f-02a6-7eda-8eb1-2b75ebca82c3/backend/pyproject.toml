@@ -67,4 +67,4 @@ python-version = "3.13"
 exclude = ["alembic/versions/**", ".venv/**", "src/clients/connectors/**", "src/clients/apps/**"]
 
 [tool.init]
-version = "48fb7dac"
+version = "c13e88d5"

@@ -1,8 +1,6 @@
 {
   "version": 1,
-  "connector_types": [
-    "salesforce"
-  ],
+  "connector_types": [],
   "custom_connector_ids": [],
   "custom_connector_labels": [],
   "mcp_handles": [],

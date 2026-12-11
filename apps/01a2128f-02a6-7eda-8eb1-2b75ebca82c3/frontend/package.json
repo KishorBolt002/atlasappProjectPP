@@ -1,7 +1,7 @@
 {
   "name": "frontend-app",
   "version": "1.0.0",
-  "initVersion": "48fb7dac",
+  "initVersion": "c13e88d5",
   "type": "module",
   "scripts": {
     "dev": "vite",

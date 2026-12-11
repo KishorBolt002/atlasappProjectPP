@@ -1,4 +1,4 @@
-"""Test notes stored in the app database, independent of Salesforce."""
+"""Test notes stored in the app database."""
 
 from typing import Annotated
 

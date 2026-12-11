@@ -10,7 +10,7 @@ import logging
 from fastapi import FastAPI
 
 from src.clients.agents import router as _atlas_agent_sdk_router
-from src.routers import assets, health, notes
+from src.routers import health, notes
 
 logging.basicConfig(level=logging.INFO)
 
@@ -24,7 +24,4 @@ logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Asset Viewer", version="1.0.0")
 app.include_router(_atlas_agent_sdk_router)
 app.include_router(health.router)
-# Sync routes are registered before /api/assets/{asset_id}.
-app.include_router(assets.sync_router, prefix="/api/assets/sync", tags=["assets-sync"])
-app.include_router(assets.router)
 app.include_router(notes.router)

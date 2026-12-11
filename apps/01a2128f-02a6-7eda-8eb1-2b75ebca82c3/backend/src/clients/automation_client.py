@@ -11,6 +11,7 @@ from typing import Annotated, Any
 
 import httpx
 from agent_sdk.automation import USER_SESSION, automation_operations
+from agent_sdk.user_sessions import NoAccessError, session_for
 from automation_sdk import (
     AsyncAutomationClient,
     AutomationAPIError,
@@ -65,9 +66,25 @@ async def automation_client(
     session = "" if user_session is None else user_session.strip()
     if not session:
         raise HTTPException(status_code=401, detail="user session is required")
+    # The source's automation runtime accepts only the session the person's
+    # sign-in issued for it, which a workspace is not given.
+    if os.environ.get("IS_WORKSPACE") == "true":
+        raise HTTPException(
+            status_code=403,
+            detail="automation authoring is unavailable for this session",
+        )
+    try:
+        source_session = session_for("automation", os.environ["SOURCE_ID"])
+    except NoAccessError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="automation authoring is unavailable for this session",
+        ) from exc
     try:
         client = AsyncAutomationClient.for_user_session(
-            session, runtime_ids=_runtime_ids, http_client=_runtime_http_client()
+            source_session,
+            runtime_ids=_runtime_ids,
+            http_client=_runtime_http_client(),
         )
     except ValueError as exc:
         raise HTTPException(

@@ -43,7 +43,38 @@ def _get_required_env(name: str) -> str:
     return value
 
 
-def _adapter_block(block: Any) -> dict[str, Any]:
+# The images Claude and Azure's Responses API read. Claude reads a PDF as its
+# only other base64 file.
+_IMAGE_MEDIA_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
+
+
+def _reject_unreadable_file(provider: str, media_type: str) -> None:
+    """Fail on a file the target provider cannot read, in every runtime.
+
+    The workspace generates with Gemini whatever the target provider is, and
+    Gemini reads audio and video too, so without this check app code that
+    passes such a file works in the workspace and fails in Sandbox and
+    Production.
+    """
+    if provider in {"vertex_ai_claude", "aws_bedrock_claude"}:
+        readable = media_type in _IMAGE_MEDIA_TYPES or media_type == "application/pdf"
+    elif provider == "azure_foundry_openai":
+        # Azure's Responses API reads document files too, but never audio or
+        # video.
+        if media_type.startswith("image/"):
+            readable = media_type in _IMAGE_MEDIA_TYPES
+        else:
+            readable = not media_type.startswith(("audio/", "video/"))
+    else:
+        return
+    if not readable:
+        raise RuntimeError(
+            f"This app's AI model ({provider}) cannot read {media_type} files, "
+            "so generate() rejects them in every runtime."
+        )
+
+
+def _adapter_block(block: Any, provider: str) -> dict[str, Any]:
     if not isinstance(block, dict):
         raise TypeError("generation content blocks must be objects")
     block_type = block.get("type")
@@ -59,6 +90,11 @@ def _adapter_block(block: Any) -> dict[str, Any]:
             raise RuntimeError("generation file block is missing its media type")
         if not isinstance(data, str) or not data:
             raise RuntimeError("generation file block is missing base64 data")
+        # Email, Microsoft 365 and other sources label JPEG files image/jpg,
+        # a name no provider's list of image types includes.
+        if media_type == "image/jpg":
+            media_type = "image/jpeg"
+        _reject_unreadable_file(provider, media_type)
         return {
             "type": "image" if media_type.startswith("image/") else "document",
             "source": {
@@ -107,7 +143,9 @@ def _adapter_block(block: Any) -> dict[str, Any]:
     raise RuntimeError(f"unsupported generation content block type: {block_type}")
 
 
-def _adapter_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _adapter_messages(
+    messages: list[dict[str, Any]], provider: str
+) -> list[dict[str, Any]]:
     translated: list[dict[str, Any]] = []
     for message in messages:
         role = message.get("role")
@@ -117,7 +155,7 @@ def _adapter_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if isinstance(content, str):
             translated_content: str | list[dict[str, Any]] = content
         elif isinstance(content, list):
-            translated_content = [_adapter_block(block) for block in content]
+            translated_content = [_adapter_block(block, provider) for block in content]
         else:
             raise TypeError("generation message content must be text or blocks")
         translated.append({"role": role, "content": translated_content})
@@ -266,7 +304,7 @@ def generate(
     if effort is not None and effort not in ("low", "medium", "high"):
         raise RuntimeError("generation effort must be low, medium, or high")
     provider = _get_required_env("APP_AI_PROVIDER")
-    adapter_messages = _adapter_messages(messages)
+    adapter_messages = _adapter_messages(messages, provider)
     combined_system = _combine_system(system, response_schema)
     schema_validator = _schema_validator(response_schema)
 

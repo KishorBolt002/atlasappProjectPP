@@ -27,6 +27,7 @@ window.atlasAgentWidget = function (opts) {
   if (document.getElementById(ROOT_ID)) return;
 
   var frameOrigin = new URL(frameUrl, window.location.href).origin;
+  var supportsFrameTheme = document.querySelector('meta[name="atlas-agent-design-system"][content="true"]') !== null;
 
   var isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
 
@@ -363,11 +364,23 @@ window.atlasAgentWidget = function (opts) {
   window.addEventListener("keydown", function (e) { if (e.key === "Escape" && isOpen) { closePanel(); } });
   iframe.addEventListener("load", function () {
     if (!iframe.contentWindow) return;
-    iframe.contentWindow.postMessage({ type: "atlas-agent-parent-origin", agentId: agentId }, frameOrigin);
+    iframe.contentWindow.postMessage({ type: "atlas-agent-parent-origin", agentId: agentId, supportsFrameTheme: supportsFrameTheme }, frameOrigin);
   });
   window.addEventListener("message", function (event) {
     if (event.source !== iframe.contentWindow || event.origin !== frameOrigin) return;
-    if (!event.data || event.data.type !== "atlas-agent-thread-selected" || event.data.agentId !== agentId || typeof event.data.threadId !== "string") return;
+    if (!event.data || event.data.agentId !== agentId) return;
+    if (supportsFrameTheme && event.data.type === "atlas-agent-frame-theme") {
+      var colors = event.data.colors;
+      if (!colors || typeof colors !== "object") return;
+      for (var [role, value] of Object.entries(colors)) {
+        if (/^--atlas-frame-[a-z-]+$/.test(role) && typeof value === "string" && CSS.supports("color", value)) {
+          panel.style.setProperty(role, value);
+        }
+      }
+      panel.dataset.themed = "true";
+      return;
+    }
+    if (event.data.type !== "atlas-agent-thread-selected" || typeof event.data.threadId !== "string") return;
 
     var threadId = event.data.threadId;
     window.dispatchEvent(new CustomEvent("atlas-agent-thread-selected", { detail: { agentId: appAgentId, threadId: threadId } }));

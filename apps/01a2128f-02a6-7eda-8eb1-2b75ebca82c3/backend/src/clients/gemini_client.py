@@ -441,3 +441,25 @@ def generate_gemini_text(
         effort=effort,
     )
     return response.text, response.model
+
+
+def transcribe_gemini_audio(audio: bytes, media_type: str) -> str:
+    """Transcribe a recording with the Atlas-managed workspace model."""
+    if not _is_workspace_runtime():
+        raise RuntimeError("Gemini transcribes audio only in a build workspace")
+    runtime = get_gemini_runtime_config()
+    response = runtime.client.models.generate_content(
+        model=runtime.model,
+        contents=[
+            types.Part.from_bytes(data=audio, mime_type=media_type),
+            (
+                "Transcribe the speech in this recording word for word, in the "
+                "language it is spoken. Reply with the transcript only, and with "
+                "nothing if there is no speech."
+            ),
+        ],
+    )
+    finish_reason = _finish_reason(response)
+    if finish_reason != "STOP":
+        raise RuntimeError(f"Gemini transcription did not complete: {finish_reason}")
+    return (response.text or "").strip()

@@ -16,6 +16,7 @@ always call Azure Foundry directly.
 """
 
 import json
+import mimetypes
 import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -243,8 +244,14 @@ def _generic_openai_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]
                         {"type": "input_image", "image_url": data_url}
                     )
                 else:
+                    # Azure refuses inline file data without a filename.
+                    extension = mimetypes.guess_extension(media_type) or ""
                     message_content.append(
-                        {"type": "input_file", "file_data": data_url}
+                        {
+                            "type": "input_file",
+                            "filename": f"document{extension}",
+                            "file_data": data_url,
+                        }
                     )
             elif block_type == "tool_use":
                 tool_id = block.get("id")

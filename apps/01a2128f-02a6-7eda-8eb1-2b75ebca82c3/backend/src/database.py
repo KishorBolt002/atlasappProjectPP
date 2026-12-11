@@ -11,12 +11,10 @@ If you need to add models, modify src/models.py instead.
 import os
 from pathlib import Path
 
-from google.cloud.sql.connector import Connector, IPTypes
 from sqlalchemy import MetaData, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from src.app_config import get_db_schema
-from src.clients.azure_credential import build_azure_credential
 
 AZURE_POSTGRES_TOKEN_SCOPE = "https://ossrdbms-aad.database.windows.net/.default"
 
@@ -46,8 +44,12 @@ def _load_db_password():
     return password
 
 
-def get_engine():
+def get_engine(pool_size=DB_POOL_SIZE, max_overflow=DB_POOL_MAX_OVERFLOW):
     """Get the database engine for the active cloud provider.
+
+    The app's engine uses the module's pool sizes. A caller that needs
+    connections of its own gets a separate engine on the same database by
+    passing smaller sizes.
 
     AWS connects with the static credential mounted from Secrets Manager.
     Azure uses Microsoft Entra ID: a managed-identity token is fetched at
@@ -72,21 +74,25 @@ def get_engine():
         engine = create_engine(
             f"postgresql+psycopg://{user}:{password}@{host}:{port}/{db_name}",
             pool_pre_ping=True,
-            pool_size=DB_POOL_SIZE,
-            max_overflow=DB_POOL_MAX_OVERFLOW,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
         )
     elif cloud_provider == "azure":
         host = os.environ["DB_HOST"]
         port = os.environ["DB_PORT"]
         user = os.environ["DB_USER"]
         db_name = os.environ["DB_NAME"]
+        # Each cloud's driver SDK loads only on that cloud: an SDK import takes
+        # seconds on a cold start and the other clouds never use it.
+        from src.clients.azure_credential import build_azure_credential
+
         credential = build_azure_credential()
         engine = create_engine(
             f"postgresql+psycopg://{user}@{host}:{port}/{db_name}?sslmode=require",
             pool_pre_ping=True,
             pool_recycle=1800,
-            pool_size=DB_POOL_SIZE,
-            max_overflow=DB_POOL_MAX_OVERFLOW,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
         )
 
         # Fetch a fresh Entra token on every new physical connection; the
@@ -99,6 +105,8 @@ def get_engine():
         # Cloud SQL with Private Service Access. The Cloud SQL Python Connector
         # only supports pg8000 / asyncpg / pymysql, so pg8000 is required here
         # — unlike AWS/Azure which use psycopg.
+        from google.cloud.sql.connector import Connector, IPTypes
+
         connector = Connector()
 
         def get_conn():
@@ -115,8 +123,8 @@ def get_engine():
             "postgresql+pg8000://",
             creator=get_conn,
             pool_pre_ping=True,
-            pool_size=DB_POOL_SIZE,
-            max_overflow=DB_POOL_MAX_OVERFLOW,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
         )
     else:
         raise RuntimeError(f"Unsupported CLOUD_PROVIDER: {cloud_provider}")
